@@ -13,8 +13,8 @@ from .tasks import send_email_async, create_notification_async
 @receiver(pre_save, sender=Task)
 def store_previous_state(sender, instance, **kwargs):
     """
-    Перед збереженням запам'ятовуємо старі дані задачі.
-    Це дозволить нам у post_save порівняти "Було" і "Стало".
+    Перед збереженням запам'ятовує старі дані задачі.
+    Це дозволить у post_save порівняти "Було" і "Стало".
     """
     if instance.pk:
         try:

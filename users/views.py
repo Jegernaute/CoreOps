@@ -13,6 +13,9 @@ from notifications.tasks import send_email_async
 from Core.pagination import CoreCursorPagination
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
+
 
 User = get_user_model()
 
@@ -219,3 +222,39 @@ class UserViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_200_OK
         )
+
+
+class LogoutView(generics.GenericAPIView):
+    """
+    POST /api/users/logout/
+    Блокує Refresh-токен, роблячи його недійсним для подальшого використання.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        try:
+            # Очікує {"refresh": "<токен>"} у тілі запиту
+            refresh_token = request.data.get("refresh")
+
+            if not refresh_token:
+                return Response(
+                    {"error": "Refresh token обов'язковий для виходу."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Ініціалізує токен і блокує його
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+
+            # 205 Reset Content - стандартний статус для успішного логауту
+            return Response(
+                {"message": "Успішний вихід. Токен заблоковано."},
+                status=status.HTTP_205_RESET_CONTENT
+            )
+
+        except TokenError:
+            # Якщо токен уже заблокований, прострочений або невалідний
+            return Response(
+                {"error": "Недійсний або вже заблокований токен."},
+                status=status.HTTP_400_BAD_REQUEST
+            )

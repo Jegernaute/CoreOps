@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'analytics' ,
     'notifications',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
     'django_celery_beat',
     'django_filters',

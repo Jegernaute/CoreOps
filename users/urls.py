@@ -2,7 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from .views import MeView, CreateInvitationView, RegisterByInviteView, PasswordResetRequestView, \
-    PasswordResetConfirmView, UserViewSet, CustomTokenObtainPairView
+    PasswordResetConfirmView, UserViewSet, CustomTokenObtainPairView, LogoutView
 
 # --- ЛОКАЛЬНИЙ РОУТЕР ---
 # Він створить шляхи:
@@ -23,6 +23,7 @@ urlpatterns = [
     path('me/', MeView.as_view(), name='user_me'), # Мій профіль
     path('invite/', CreateInvitationView.as_view(), name='create_invite'), # Створити інвайт
     path('register/', RegisterByInviteView.as_view(), name='register_by_invite'), # Реєстрація
+    path('logout/', LogoutView.as_view(), name='logout'),# Вихід
 
     # Password Reset
     path('password-reset/', PasswordResetRequestView.as_view(), name='password_reset_request'),
