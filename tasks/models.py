@@ -94,7 +94,7 @@ class Task(models.Model):
     estimated_hours = models.FloatField(null=True, blank=True, verbose_name="Оцінка (год)")
     due_date = models.DateTimeField(null=True, blank=True, verbose_name="Дедлайн")
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
@@ -178,7 +178,7 @@ class TaskHistoryEvent(models.Model):
     # Очікуваний формат: {"field": "status", "old_value": "to_do", "new_value": "in_progress"}
     changes = models.JSONField(default=dict, blank=True, verbose_name="Деталі змін")
 
-    timestamp = models.DateTimeField(auto_now_add=True, verbose_name="Час події")
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Час події")
 
     class Meta:
         # Налаштовано сортування: найновіші події повертатимуться першими

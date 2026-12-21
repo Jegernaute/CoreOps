@@ -19,12 +19,12 @@ class Sprint(models.Model):
     goal = models.TextField(blank=True, verbose_name="Ціль спринта")
 
     start_date = models.DateField(verbose_name="Дата початку")
-    end_date = models.DateField(verbose_name="Дата завершення")
+    end_date = models.DateField(db_index=True, verbose_name="Дата завершення")
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='planned')
     actual_end_date = models.DateField(null=True, blank=True, help_text="Коли реально завершили спринт")
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True,)
 
     class Meta:
         ordering = ['-end_date']

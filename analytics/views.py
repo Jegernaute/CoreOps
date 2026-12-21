@@ -64,6 +64,10 @@ class ProjectDashboardView(views.APIView):
         }
         return response.Response(data)
 
+class ActivityLogCursorPagination(CoreCursorPagination):
+    """Пагінація для логів активності за полем timestamp."""
+    ordering = '-timestamp'
+
 class ProjectActivityLogView(generics.ListAPIView):
     """
     GET /api/v1/analytics/logs/{project_id}/
@@ -71,8 +75,7 @@ class ProjectActivityLogView(generics.ListAPIView):
     """
     serializer_class = ActivityLogSerializer
     permission_classes = [permissions.IsAuthenticated]
-    pagination_class = CoreCursorPagination
-    ordering = '-timestamp'
+    pagination_class = ActivityLogCursorPagination
 
     def get_queryset(self):
         project_id = self.kwargs['project_id']

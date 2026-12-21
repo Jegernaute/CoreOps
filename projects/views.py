@@ -209,7 +209,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         Ендпоінт: GET /api/v1/projects/{id}/export_tasks/
         """
         project = self.get_object()  # Отримує поточний проєкт
-        tasks = project.tasks.all()  # Дістає всі задачі
+        tasks = project.tasks.select_related('assignee').all()  # Дістає всі задачі
 
         # Створює HTTP-відповідь спеціально для файлу
         response = HttpResponse(content_type='text/csv')

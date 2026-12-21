@@ -160,7 +160,7 @@ class TaskDetailSerializer(serializers.ModelSerializer):
                 pass
             else:
                 if project:
-                    is_member = ProjectMember.objects.filter(project=project, user=current_user).exists()
+                    is_member = ProjectMember.objects.filter(project=project, user=current_user).exclude(role=ProjectMember.ROLE_VIEWER).exists()
                     is_owner = project.owner == current_user
 
                     if not (is_member or is_owner):

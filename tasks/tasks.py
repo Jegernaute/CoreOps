@@ -16,7 +16,7 @@ def check_deadlines_periodic():
         status__in=[Task.STATUS_TODO, Task.STATUS_IN_PROGRESS, Task.STATUS_REVIEW],
         due_date__lt=now,
         assignee__isnull=False
-    )
+    ).select_related('project', 'assignee')
 
     count = 0
     for task in overdue_tasks:

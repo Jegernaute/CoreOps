@@ -213,7 +213,7 @@ class TaskCommentViewSet(viewsets.ModelViewSet):
 
         # Перевірка: чи має цей юзер доступ до цієї задачі?
         if not (user.is_staff or user.is_superuser):
-            is_member = task.project.members.filter(user=user).exists()
+            is_member = task.project.members.filter(user=user).exclude(role='viewer').exists()
             is_owner = task.project.owner == user
             if not (is_member or is_owner):
                 raise PermissionDenied("Ви не можете коментувати задачу з проєкту, до якого не маєте доступу.")
@@ -251,7 +251,7 @@ class TaskResourceViewSet(viewsets.ModelViewSet):
 
         # Перевірка доступу до задачі
         if not (user.is_staff or user.is_superuser):
-            is_member = task.project.members.filter(user=user).exists()
+            is_member = task.project.members.filter(user=user).exclude(role='viewer').exists()
             is_owner = task.project.owner == user
             if not (is_member or is_owner):
                 raise PermissionDenied("Ви не можете завантажувати файли до задачі з чужого проєкту.")
@@ -322,7 +322,7 @@ class TaskChecklistViewSet(viewsets.ModelViewSet):
         task = serializer.validated_data['task']
 
         if not (user.is_staff or user.is_superuser):
-            is_member = task.project.members.filter(user=user).exists()
+            is_member = task.project.members.filter(user=user).exclude(role='viewer').exists()
             is_owner = task.project.owner == user
             if not (is_member or is_owner):
                 raise PermissionDenied("Ви не можете додавати чеклісти до цієї задачі.")

@@ -198,19 +198,21 @@ class UserViewSet(viewsets.ModelViewSet):
         from tasks.models import Task
         from projects.models import ProjectMember
 
-        # 2. Знімає юзера з активних задач (Assignee -> None)
-        # Шукає задачі які ще НЕ зроблені (To Do, In Progress, Review)
-        active_tasks = Task.objects.filter(assignee=user).exclude(status=Task.STATUS_DONE)
-        updated_tasks_count = active_tasks.update(assignee=None)
+        with transaction.atomic():
 
-        # 3. Видаляє його зі списків учасників проєктів
-        # (Щоб його не можна было вибрати у нових задачах)
-        # Примітка: Це не видаляє проєкти, де він Owner, бо там стоїть on_delete=PROTECT в моделі Project
-        deleted_memberships_count, _ = ProjectMember.objects.filter(user=user).delete()
+            # 2. Знімає юзера з активних задач (Assignee -> None)
+            # Шукає задачі які ще НЕ зроблені (To Do, In Progress, Review)
+            active_tasks = Task.objects.filter(assignee=user).exclude(status=Task.STATUS_DONE)
+            updated_tasks_count = active_tasks.update(assignee=None)
 
-        # 4. Власне деактивація (Soft Delete)
-        user.is_active = False
-        user.save()
+            # 3. Видаляє його зі списків учасників проєктів
+            # (Щоб його не можна было вибрати у нових задачах)
+            # Примітка: Це не видаляє проєкти, де він Owner, бо там стоїть on_delete=PROTECT в моделі Project
+            deleted_memberships_count, _ = ProjectMember.objects.filter(user=user).delete()
+
+            # 4. Власне деактивація (Soft Delete)
+            user.is_active = False
+            user.save()
 
         return Response(
             {
