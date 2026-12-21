@@ -4,7 +4,7 @@ from django.utils import timezone
 from .models import ProjectActivityLog
 from .serializers import ActivityLogSerializer 
 from tasks.models import Task
-from projects.models import ProjectMember
+from projects.models import Project
 from rest_framework import generics
 from Core.pagination import CoreCursorPagination
 
@@ -16,9 +16,20 @@ class ProjectDashboardView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, project_id):
-        # 1. Перевіряє доступ
-        if not ProjectMember.objects.filter(project_id=project_id, user=request.user).exists():
-            return response.Response({"error": "Forbidden"}, status=403)
+        user = request.user
+
+        # 1. Перевіряє доступ (адмін, власник або учасник проєкту)
+        if user.is_staff or user.is_superuser:
+            if not Project.objects.filter(id=project_id).exists():
+                return response.Response({"error": "Not found"}, status=404)
+        else:
+            has_access = Project.objects.filter(
+                id=project_id
+            ).filter(
+                Q(owner=user) | Q(members__user=user)
+            ).exists()
+            if not has_access:
+                return response.Response({"error": "Forbidden"}, status=403)
 
         # 2. Збирає дані
         tasks = Task.objects.filter(project_id=project_id)

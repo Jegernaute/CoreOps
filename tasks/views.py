@@ -5,12 +5,14 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Q, Count
+
+from projects.models import ProjectMember
 from .models import Task, TaskComment, TaskResource, TaskChecklistItem, TaskHistoryEvent
 from .serializers import (
     TaskListSerializer, TaskDetailSerializer, TaskCommentSerializer,
     TaskResourceSerializer, TaskChecklistItemSerializer, TaskHistoryEventSerializer
 )
-from .permissions import IsAuthorOrProjectOwnerOrAdmin
+from .permissions import IsAuthorOrProjectOwnerOrAdmin, CanEditTask
 from Core.pagination import CoreCursorPagination
 
 class HistoryCursorPagination(CoreCursorPagination):
@@ -41,7 +43,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     POST /tasks/ -> Створити.
     """
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, CanEditTask]
     pagination_class = CoreCursorPagination
 
     # --- ПІДКЛЮЧАЄ ФІЛЬТРИ ---
@@ -78,7 +80,9 @@ class TaskViewSet(viewsets.ModelViewSet):
         qs = Task.objects.select_related('project', 'assignee', 'reporter')
 
         if not (user.is_staff or user.is_superuser):
-            qs = qs.filter(project__members__user=user).distinct()
+            qs = qs.filter(
+                Q(project__members__user=user) | Q(project__owner=user)
+            ).distinct()
 
         # Анотує кількість коментарів та вкладень на рівні БД (1 SQL запит)
         qs = qs.annotate(
@@ -88,13 +92,30 @@ class TaskViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+
+        user = self.request.user
+        project = serializer.validated_data['project']
+
+        # Перевірка прав створення: Адмін, Власник або учасник із роллю не viewer
+        if not (user.is_staff or user.is_superuser):
+            is_owner = project.owner == user
+            is_contributor = ProjectMember.objects.filter(
+                project=project,
+                user=user
+            ).exclude(role=ProjectMember.ROLE_VIEWER).exists()
+
+            if not (is_owner or is_contributor):
+                raise PermissionDenied(
+                    "Ви не маєте прав створювати задачі в цьому проєкті."
+                )
+
         # Автоматично ставить поточного юзера як Автора (Reporter)
-        instance = serializer.save(reporter=self.request.user)
+        instance = serializer.save(reporter=user)
 
         # Створено перший запис в історії
         TaskHistoryEvent.objects.create(
             task=instance,
-            actor=self.request.user,
+            actor=user,
             action_type="task_created",
             changes={"status": {"old_value": None, "new_value": instance.status}}
         )
@@ -277,25 +298,35 @@ class TaskResourceViewSet(viewsets.ModelViewSet):
 class IsTaskParticipant(permissions.BasePermission):
     """
     Кастомний дозвіл для чеклістів.
-    Дозволяє змінювати пункт тільки Адміну, Власнику проєкту, Автору задачі або її Виконавцю.
+    - Читання (GET): дозволено всім, хто пройшов get_queryset.
+    - Зміна (PUT/PATCH/DELETE): Адмін, Власник проєкту, Автор або Виконавець (крім viewer).
     """
 
     def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+
         user = request.user
 
-        # 1. Адмінам можна все
-        if user.is_staff or user.is_superuser:
+        # 1. Адмінам та Власнику проєкту можна все
+        if user.is_staff or user.is_superuser or obj.task.project.owner == user:
             return True
 
-        # 2. Власнику проєкту можна все
-        if obj.task.project.owner == user:
-            return True
+        # 2. Захист на випадок пониження ролі до viewer
+        is_viewer = ProjectMember.objects.filter(
+            project=obj.task.project,
+            user=user,
+            role=ProjectMember.ROLE_VIEWER
+        ).exists()
+        if is_viewer:
+            return False
 
-        # 3. Автору та Виконавцю задачі можна ставити галочки
+        # 3. Автору та Виконавцю задачі можна змінювати пункти чекліста
         is_reporter = obj.task.reporter == user
         is_assignee = obj.task.assignee == user
 
         return is_reporter or is_assignee
+
 
 class TaskChecklistViewSet(viewsets.ModelViewSet):
     """

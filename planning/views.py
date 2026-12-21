@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import viewsets, permissions
 from .models import Sprint
 from rest_framework.decorators import action
@@ -29,10 +30,15 @@ class SprintViewSet(viewsets.ModelViewSet):
         """
         user = self.request.user
 
-        # 1. Базова фільтрація: тільки мої проєкти
-        queryset = Sprint.objects.filter(project__members__user=user).distinct()
+        # 1. Адмін бачить усі спринти, інші — проєкти, де вони учасники або власники
+        if user.is_staff or user.is_superuser:
+            queryset = Sprint.objects.all()
+        else:
+            queryset = Sprint.objects.filter(
+                Q(project__members__user=user) | Q(project__owner=user)
+            ).distinct()
 
-        # 2. Додаткова фільтрація: якщо в URL передали ?project=5
+        # 2. Додаткова фільтрація за ID проєкту (?project=5)
         project_id = self.request.query_params.get('project')
         if project_id:
             queryset = queryset.filter(project_id=project_id)

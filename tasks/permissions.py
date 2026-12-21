@@ -1,5 +1,60 @@
 from rest_framework import permissions
+from rest_framework.exceptions import PermissionDenied
+from projects.models import ProjectMember
 
+class CanEditTask(permissions.BasePermission):
+    """
+    Права на редагування існуючої задачі (PUT/PATCH).
+    - Читання (GET): дозволено всім, хто пройшов get_queryset.
+    - Видалення (DELETE): делегується в TaskViewSet.perform_destroy (Smart Delete).
+    - Зміна (PUT/PATCH): Адмін, Власник проєкту, Автор або Виконавець (крім viewer).
+    """
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS or request.method == 'DELETE':
+            return True
+
+        user = request.user
+        if user.is_staff or user.is_superuser or obj.project.owner == user:
+            return True
+
+        # Захист на випадок, якщо користувача понизили до viewer
+        is_viewer = ProjectMember.objects.filter(
+            project=obj.project,
+            user=user,
+            role=ProjectMember.ROLE_VIEWER
+        ).exists()
+        if is_viewer:
+            raise PermissionDenied("Спостерігач (viewer) має доступ лише для читання.")
+
+        is_reporter = obj.reporter == user
+        is_assignee = obj.assignee == user
+
+        if not (is_reporter or is_assignee):
+            raise PermissionDenied("Ви не маєте прав редагувати цю задачу.")
+
+        if is_assignee and not is_reporter:
+            if 'title' in request.data and request.data.get('title') != obj.title:
+                raise PermissionDenied(
+                    "Виконавець може змінювати тільки статус. Зверніться до автора для зміни умов."
+                )
+
+            if 'description' in request.data and (request.data.get('description') or '') != (obj.description or ''):
+                raise PermissionDenied(
+                    "Виконавець може змінювати тільки статус. Зверніться до автора для зміни умов."
+                )
+
+            if 'assignee' in request.data:
+                incoming_assignee = request.data.get('assignee')
+                normalized_incoming = None if incoming_assignee in (None, '') else str(incoming_assignee)
+                normalized_current = None if obj.assignee_id is None else str(obj.assignee_id)
+
+                if normalized_incoming != normalized_current:
+                    raise PermissionDenied(
+                        "Виконавець не має права перепризначати задачу. Зверніться до менеджера."
+                    )
+
+        return True
 
 class IsAuthorOrProjectOwnerOrAdmin(permissions.BasePermission):
     """

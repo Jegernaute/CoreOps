@@ -144,38 +144,22 @@ class TaskDetailSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         """
-        БІЗНЕС-ЛОГІКА:
-        1. Перевіряє, чи має право АВТОР ЗАПИТУ створювати задачі в цьому проєкті.
-        2. Перевіряє, чи є ASSIGNEE (Виконавець) учасником цього проєкту.
+        БІЗНЕС-ВАЛІДАЦІЯ ДАНИХ (400 Bad Request):
+        1. Перевіряє, чи є ASSIGNEE (Виконавець) учасником цього проєкту.
+        2. Блокує переведення в Review/Done за наявності невиконаного чекліста.
+        3. Блокує редагування завершеної (Done) задачі без попереднього відновлення.
         """
-        request = self.context.get('request')
-        current_user = request.user
-
         # --- ЛОГІКА СТВОРЕННЯ (Create) ---
         if not self.instance:
             project = data.get('project')
-
-            # --- ПЕРЕВІРКА 1: Чи "свій" той, хто створює задачу? ---
-            if current_user.is_staff or current_user.is_superuser:
-                pass
-            else:
-                if project:
-                    is_member = ProjectMember.objects.filter(project=project, user=current_user).exclude(role=ProjectMember.ROLE_VIEWER).exists()
-                    is_owner = project.owner == current_user
-
-                    if not (is_member or is_owner):
-                        raise serializers.ValidationError(
-                            {"project": "Ви не можете створювати задачі в проєкті, учасником якого ви не є."}
-                        )
-
-            # --- ПЕРЕВІРКА 2: Чи "свій" той, на кого вішають задачу? ---
             assignee = data.get('assignee')
+
             if assignee and project:
-                is_assignee_member = ProjectMember.objects.filter(project=project, user=assignee).exists()
+                is_assignee_member = ProjectMember.objects.filter(project=project, user=assignee).exclude(role=ProjectMember.ROLE_VIEWER).exists()
                 is_assignee_owner = project.owner == assignee
                 if not (is_assignee_member or is_assignee_owner):
                     raise serializers.ValidationError(
-                        {"assignee": f"Користувач {assignee.email} не є учасником проєкту '{project.name}'."}
+                        {"assignee": f"Користувач {assignee.email} не є учасником проєкту '{project.name}' або має роль спостерігача."}
                     )
 
         # --- ЛОГІКА РЕДАГУВАННЯ (Update) ---
@@ -183,57 +167,32 @@ class TaskDetailSerializer(serializers.ModelSerializer):
             instance = self.instance
             new_status = data.get('status')
 
-            # --- ЗАХИСТ ЧЕКЛІСТІВ ---
-            # Якщо статус намагаються змінити на Review або Done
+            # 1. ЗАХИСТ ЧЕКЛІСТІВ
             if new_status and new_status in [Task.STATUS_REVIEW, Task.STATUS_DONE] and new_status != instance.status:
-                # Перевіряє, чи є хоча б один невиконаний пункт чекліста
                 has_uncompleted_items = instance.checklist_items.filter(is_completed=False).exists()
                 if has_uncompleted_items:
                     raise serializers.ValidationError(
                         {
-                            "status": "Неможливо перевести задачу на перевірку або завершити її, поки є невиконані підзадачі (чекліст)."}
+                            "status": "Неможливо перевести задачу на перевірку або завершити її, поки є невиконані підзадачі (чекліст)."
+                        }
                     )
 
-            # 1. ЗАХИСТ "DONE" ЗАДАЧ (Immutability)
+            # 2. ЗАХИСТ "DONE" ЗАДАЧ (Immutability)
             if instance.status == Task.STATUS_DONE:
                 if new_status == Task.STATUS_DONE or new_status is None:
                     raise serializers.ValidationError(
                         "Завершену задачу не можна редагувати. Спочатку відновіть її (змініть статус)."
                     )
 
-            # 2. ПРАВА ДОСТУПУ (Хто може редагувати?)
-            is_admin = current_user.is_staff or current_user.is_superuser
-            is_project_owner = instance.project.owner == current_user
-
-            if is_admin or is_project_owner:
-                pass
-            else:
-                is_reporter = instance.reporter == current_user
-                is_assignee = instance.assignee == current_user
-
-                if not (is_reporter or is_assignee):
-                    raise serializers.ValidationError("Ви не маєте прав редагувати цю задачу.")
-
-                if is_assignee and not is_reporter:
-                    if 'title' in data or 'description' in data:
-                        raise serializers.ValidationError(
-                            "Виконавець може змінювати тільки статус. Зверніться до автора для зміни умов."
-                        )
-
-                    if 'assignee' in data:
-                        raise serializers.ValidationError(
-                            "Виконавець не має права перепризначати задачу. Зверніться до менеджера."
-                        )
-
-            # Якщо при редагуванні змінюють виконавця, перевіряється, чи він з пісочниці
+            # 3. Перевірка нового виконавця на приналежність до проєкту
             new_assignee = data.get('assignee')
             if new_assignee:
                 project = instance.project
-                is_mem = ProjectMember.objects.filter(project=project, user=new_assignee).exists()
+                is_mem = ProjectMember.objects.filter(project=project, user=new_assignee).exclude(role=ProjectMember.ROLE_VIEWER).exists()
                 is_own = project.owner == new_assignee
                 if not (is_mem or is_own):
                     raise serializers.ValidationError(
-                        {"assignee": f"Користувач {new_assignee.email} не є учасником проєкту."}
+                        {"assignee": f"Користувач {new_assignee.email} не є учасником проєкту або має роль спостерігача."}
                     )
 
         return data

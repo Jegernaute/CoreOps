@@ -1,8 +1,8 @@
 .idea/
 *.iml
 .venv
-db.sqlite3
 .env
+.aiexclude
 media
 task_attachments
 celerybeat-schedule.bak
